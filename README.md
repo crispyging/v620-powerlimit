@@ -10,6 +10,41 @@ Everything here is public wiki content or generic sysfs reading. No hostnames, n
 credentials or device serials appear in this document; the PCI IDs below are the public V620
 reference-board identifiers.
 
+## What's in this repo
+
+```
+scripts/v620-tune.sh                 runtime power cap + VDDGFX offset, auto-discovery
+scripts/v620-uclk.sh                 VRAM clock ceiling (the only lever: no offset exists)
+scripts/v620-apply-startup.sh        boot-time applier, every control opt-in via env
+scripts/v620-dump-inventory.sh       dump bdf->uuid JSON for the optional exact-card pin
+scripts/v620-verify-state.sh     read-only drift check; non-zero exit on drift
+systemd/v620-tuning.service          oneshot unit, ordered Before=docker.service
+systemd/v620-tuning.service.d/10-settings.conf   the operating point lives here
+```
+
+Install:
+
+```bash
+sudo mkdir -p /usr/local/lib/v620-tools /etc/v620-tools
+sudo install -m755 scripts/v620-*.sh /usr/local/lib/v620-tools/
+sudo cp systemd/v620-tuning.service /etc/systemd/system/
+sudo mkdir -p /etc/systemd/system/v620-tuning.service.d
+sudo cp systemd/v620-tuning.service.d/10-settings.conf \
+        /etc/systemd/system/v620-tuning.service.d/
+sudo systemctl daemon-reload && sudo systemctl enable --now v620-tuning.service
+V620_EXPECT_POWER_W=150 V620_EXPECT_OFFSET_MV=-30 V620_EXPECT_UCLK_MHZ=1075 \
+  scripts/v620-verify-state.sh          # exit 0 means the settings actually took
+```
+
+> **Validation status, honestly:** these scripts are a generic rewrite of a
+> working four-card setup — auto-discovery by PCI identity replacing hardcoded
+> slots, host-specific values and file hashes moved out to the environment,
+> `sudo -n` calls removed since the applier already runs as root. They pass
+> `bash -n`, the usage paths execute, and the inventory-pin comparison and
+> ECC-parsing logic are exercised against synthetic data. **They have not been
+> run against real V620 hardware.** Run `status` and `dry-run` (both read-only,
+> no sudo needed) on your own machine before any `apply`.
+
 ---
 
 ## 1. Two different numbers get called "the power limit"

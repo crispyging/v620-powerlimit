@@ -1,0 +1,32 @@
+# /etc/systemd/system/v620-tuning.service
+#
+# Applies V620 tuning at boot, before the workload layer starts, so an engine
+# never comes up under an untuned cap.
+#
+# Install:
+#   sudo install -m755 scripts/v620-*.sh /usr/local/lib/v620-tools/
+#   sudo cp systemd/v620-tuning.service /etc/systemd/system/
+#   sudo cp systemd/v620-tuning.service.d/10-settings.conf /etc/systemd/system/v620-tuning.service.d/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now v620-tuning.service
+#   systemd-analyze verify /etc/systemd/system/v620-tuning.service
+[Unit]
+Description=Apply V620 power/voltage/UCLK tuning
+Wants=systemd-udev-settle.service
+After=systemd-udev-settle.service
+# Before the container/workload layer: a serving engine must not start
+# under a default cap and silently run at the wrong operating point.
+Before=docker.service
+# No hard-coded PCI slot, so the same unit is valid on any card count
+# and slot layout. The applier itself discovers cards by vendor:device
+# (0x1002:0x73a1) and exits non-zero if none are bound to amdgpu.
+
+[Service]
+Type=oneshot
+Environment=V620_STARTUP_UCLK_MHZ=1075
+ExecStart=/usr/local/lib/v620-tools/v620-apply-startup.sh
+RemainAfterExit=yes
+# Initialisation wait is up to 180s inside the applier; leave headroom.
+TimeoutStartSec=240
+
+[Install]
+WantedBy=multi-user.target
